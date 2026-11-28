@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-28
+
 ### Added
 
 - The clocksync row on Startup says how its last run went: "Last run: Clock set", "Not set: only 1 server(s) answered", or "Setting the clock now" while it runs. **X** (Set clock) updates it too.
@@ -96,7 +98,8 @@ All notable changes are listed here. The format follows
 
 - The first release: running programs, startup scripts, `clocksync`, and settings to sort the programs by CPU, memory or name and to hide Onion's own.
 
-[Unreleased]: https://github.com/zakijss/MiniTop/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/zakijss/MiniTop/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/zakijss/MiniTop/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/zakijss/MiniTop/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/zakijss/MiniTop/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/zakijss/MiniTop/compare/v1.2.0...v1.2.1
