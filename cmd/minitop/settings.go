@@ -153,7 +153,7 @@ func (t *tasks) settings() {
 		appearance := l.Sel == len(l.Items)-1
 		switch {
 		case d == 0 || (appearance && ev.Button != ui.A):
-			handle(&l, ev)
+			l.Handle(ev)
 			continue
 		case appearance:
 			t.scr.Appearance(t.input)

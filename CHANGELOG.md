@@ -6,6 +6,23 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The clocksync row on Startup says how its last run went: "Last run: Clock set", "Not set: only 1 server(s) answered", or "Setting the clock now" while it runs. **X** (Set clock) updates it too.
+
+### Changed
+
+- The memory line above Running shows whole megabytes and leaves out the total ("59 MB free · 5 MB swap"), so the order fits beside it.
+- The line above Startup is shorter ("At boot: Main menu (Tweaks › System)") and fits the screen.
+- clocksync's boot script describes itself first, so its row on Startup reads "Sets the clock over HTTPS at boot." instead of where it was installed.
+- The progress line of Duplicates fits the screen.
+- Requires MiniDeck 1.3.1, with Mozilla's root certificates as of 23 November 2026 for clocksync.
+
+### Fixed
+
+- Empty folders (Clean up) no longer deletes a folder that had files copied into it, over FTP or Samba say, after the card was measured. That folder and its files stay; the others are deleted.
+- Running keeps the selected program selected when the list gets shorter. Before, the selection could jump to the last row.
+
 ## [1.3.1] - 2026-11-19
 
 ### Fixed

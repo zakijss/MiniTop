@@ -153,6 +153,7 @@ func TestScreens(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	fakeMeminfo(t)
 	shot := func(name string, f func(*tasks)) {
 		t.Setenv("MINIDECK_UI_PNG", filepath.Join(dir, "tasks-"+name+".png"))
 		scr, err := ui.Open()
@@ -168,7 +169,22 @@ func TestScreens(t *testing.T) {
 	shot("3-settings-set", func(tk *tasks) { tk.cfg = Settings{Sort: "name", HideOnion: true}; tk.settings() })
 	shot("4-running-by-name", func(tk *tasks) { tk.cfg = Settings{Sort: "name", HideOnion: true}; tk.drawRunning() })
 	shot("17-startup", func(tk *tasks) {
-		tk.items = []StartItem{{Name: "clocksync", Desc: "At boot, sets the clock from verified HTTPS servers in the background.", On: true}}
+		tk.items = []StartItem{{Name: "clocksync", Desc: "Sets the clock over HTTPS at boot.", On: true}}
 		tk.drawStartup()
 	})
+	shot("18-startup-clock-failed", func(tk *tasks) {
+		tk.items = []StartItem{{Name: "clocksync", Desc: "Not set: only 1 server(s) answered", On: true},
+			{Name: "MiniScale", Desc: "Joins your tailnet at boot"}}
+		tk.drawStartup()
+	})
+}
+
+// fakeMeminfo points procDir at a fixture with a device's memory, so the
+// screens show real-looking numbers instead of this computer's.
+func fakeMeminfo(t *testing.T) {
+	d := t.TempDir()
+	os.WriteFile(filepath.Join(d, "meminfo"), []byte("MemTotal: 103320 kB\nMemAvailable: 60314 kB\nSwapTotal: 131072 kB\nSwapFree: 126156 kB\n"), 0o644)
+	old := procDir
+	procDir = d
+	t.Cleanup(func() { procDir = old })
 }

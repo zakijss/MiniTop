@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/zakijss/minideck/procs"
 )
 
 // StartItem is a script Onion runs at boot from .tmp_update/startup/.
@@ -45,6 +47,11 @@ func StartItems() []StartItem {
 		}
 		base := strings.TrimSuffix(strings.TrimSuffix(n, ".off"), ".sh")
 		it := StartItem{File: filepath.Join(dir, n), Name: base, On: on, Desc: describeScript(filepath.Join(dir, n))}
+		if base == "clocksync" {
+			if st := clockStatus(); st != "" {
+				it.Desc = st
+			}
+		}
 		if k, ok := known[base]; ok {
 			it.Name, it.Desc, it.flag = k.name, k.desc, k.flag
 			_, err := os.Stat(k.flag)
@@ -144,4 +151,30 @@ func clockLine(out []byte) string {
 		return ""
 	}
 	return strings.ToUpper(l[:1]) + l[1:]
+}
+
+// clockLog is where clocksync's last run logged, at boot or from X on
+// Startup. /tmp is emptied at every boot.
+var clockLog = "/tmp/clocksync.log"
+
+// clockStatus says how clocksync's last run went, for its Startup row
+// ("" when it hasn't run since boot).
+func clockStatus() string {
+	if procs.Running("clocksync") {
+		return "Setting the clock now"
+	}
+	b, err := os.ReadFile(clockLog)
+	if err != nil {
+		return ""
+	}
+	l := clockLine(b)
+	switch {
+	case l == "":
+		return ""
+	case strings.HasPrefix(l, "Servers say"): // off by under 2 s: nothing to set
+		l = "Clock was right"
+	case strings.HasSuffix(l, ": clock not changed"):
+		return "Not set: " + strings.ToLower(l[:1]) + strings.TrimSuffix(l[1:], ": clock not changed")
+	}
+	return "Last run: " + l
 }

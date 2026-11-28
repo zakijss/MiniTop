@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"image"
 	"log"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -147,27 +148,14 @@ func (t *tasks) run() {
 			default:
 				switch t.page {
 				case pageStartup:
-					handle(&t.run2, ev)
+					t.run2.Handle(ev)
 				case pageStorage:
-					handle(&t.run3, ev)
+					t.run3.Handle(ev)
 				default:
-					handle(&t.run1, ev)
+					t.run1.Handle(ev)
 				}
 			}
 		}
-	}
-}
-
-// handle moves l's selection. L2 and R2 jump to the first and last row,
-// which List.Handle doesn't do.
-func handle(l *ui.List, ev ui.Event) {
-	switch {
-	case ev.Button == ui.L2 && len(l.Items) > 0:
-		l.Sel = 0
-	case ev.Button == ui.R2 && len(l.Items) > 0:
-		l.Sel = len(l.Items) - 1
-	default:
-		l.Handle(ev)
 	}
 }
 
@@ -214,26 +202,24 @@ func (t *tasks) drawRunning() {
 	// X refreshes too, but the list does that every 2 s by itself, so its
 	// hint gives way to Sort; SELECT's Appearance is also in Settings, so
 	// its hint gives way too.
-	top := s.StaticFrame("Running", fmt.Sprintf("%s · CPU %.0f%% · by %s", memLine(meminfo()), cpu, sorts[sortIndex(t.cfg.Sort)].by),
+	top := s.StaticFrame("Running", runningSub(meminfo(), cpu, t.cfg),
 		ui.Hint{Button: "A", Label: "End"}, ui.Hint{Button: "START", Label: "Sort"}, ui.Hint{Button: "R1", Label: "Startup"}, ui.Hint{Button: "Y", Label: "Settings"}, ui.Hint{Button: "B", Label: "Exit"})
+	// keep the same program selected when the order changes
+	pid := -1
+	if t.run1.Sel >= 0 && t.run1.Sel < len(t.shown) {
+		pid = t.shown[t.run1.Sel].PID
+	}
 	t.shown = arrange(t.procs, t.cfg)
 	items := make([]ui.Item, len(t.shown))
 	for i, p := range t.shown {
+		if p.PID == pid {
+			t.run1.Sel = i
+		}
 		sub := fmt.Sprintf("PID %d", p.PID)
 		if p.Protected != "" {
 			sub += " · protected"
 		}
 		items[i] = ui.Item{Label: p.Name, Sub: sub, Detail: fmt.Sprintf("%s  %.0f%%", mb(p.RSS), p.CPU)}
-	}
-	// keep the same program selected when the order changes
-	if sel := t.run1.Selected(); sel != nil && t.run1.Sel < len(t.shown) {
-		want := sel.Sub
-		for i, it := range items {
-			if it.Sub == want {
-				t.run1.Sel = i
-				break
-			}
-		}
 	}
 	t.run1.Items = items
 	if t.run1.Sel >= len(items) {
@@ -241,6 +227,15 @@ func (t *tasks) drawRunning() {
 	}
 	t.run1.Draw(s, image.Rect(20, top, ui.W-26, ui.H-58))
 	s.Present()
+}
+
+// runningSub is the Running subtitle: memory, total CPU and the order.
+func runningSub(m map[string]int64, cpu float64, c Settings) string {
+	sub := fmt.Sprintf("CPU %.0f%% · by %s", cpu, sorts[sortIndex(c.Sort)].by)
+	if l := memLine(m); l != "" {
+		sub = l + " · " + sub
+	}
+	return sub
 }
 
 func (t *tasks) end() {
@@ -278,7 +273,7 @@ func (t *tasks) drawStartup() {
 	s := t.scr
 	sub := t.startNote
 	if sub == "" {
-		sub = "At boot: " + OnionStartApp() + " (change in Tweaks › System)"
+		sub = "At boot: " + OnionStartApp() + " (Tweaks › System)"
 	}
 	top := s.StaticFrame("Startup", sub,
 		ui.Hint{Button: "A", Label: "On / off"}, ui.Hint{Button: "X", Label: "Set clock"}, ui.Hint{Button: "R1", Label: "Storage"}, ui.Hint{Button: "B", Label: "Exit"})
@@ -340,6 +335,8 @@ func (t *tasks) syncClock() {
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, filepath.Join(t.dir, "clocksync"), "-wait", "15s").CombinedOutput()
+	os.WriteFile(clockLog, out, 0o644) // best effort: Startup's clocksync row reads it
+	t.items = StartItems()
 	if err != nil {
 		why := clockLine(out)
 		if why == "" {

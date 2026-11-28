@@ -302,6 +302,35 @@ func TestCleanupRun(t *testing.T) {
 	}
 }
 
+// A folder that was empty when measured but has had a file copied into it
+// since is left alone by Empty folders; one still empty goes, nested
+// empty folders and all.
+func TestCleanupEmptyRefilled(t *testing.T) {
+	root := t.TempDir()
+	j := func(p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
+	os.MkdirAll(j("Media/old/deeper"), 0o755)
+	os.MkdirAll(j("Media/new/sub"), 0o755)
+	s, err := measure(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.Cleanup("empty")
+	if got := rels(root, c.Paths); len(got) != 2 {
+		t.Fatalf("empty folders %v", got)
+	}
+	os.WriteFile(j("Media/new/sub/song.mp3"), []byte("music"), 0o644)
+	n, err := c.run(root, nil)
+	if n != 1 || !errors.Is(err, errRefused) {
+		t.Errorf("removed %d, %v", n, err)
+	}
+	if _, err := os.Stat(j("Media/new/sub/song.mp3")); err != nil {
+		t.Error("the copied file was deleted")
+	}
+	if _, err := os.Stat(j("Media/old")); err == nil {
+		t.Error("the empty folder is still there")
+	}
+}
+
 func TestForget(t *testing.T) {
 	root := card(t, sampleCard)
 	s, err := measure(context.Background(), root, nil)
@@ -604,6 +633,7 @@ func TestStorageScreens(t *testing.T) {
 	if dir == "" {
 		t.Skip("set MINIDECK_GALLERY=DIR to draw the screens")
 	}
+	fakeMeminfo(t)
 	// sparse files: real-looking sizes (a few GB) that take no space
 	root := card(t, nil)
 	grow := func(p string, n int64) {

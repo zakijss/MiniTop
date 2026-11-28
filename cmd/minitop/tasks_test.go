@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,27 +86,6 @@ func TestActs(t *testing.T) {
 	}
 }
 
-func TestHandleJumps(t *testing.T) {
-	l := ui.List{Items: make([]ui.Item, 10), Sel: 4}
-	handle(&l, ui.Event{Button: ui.R2, Pressed: true})
-	if l.Sel != 9 {
-		t.Errorf("R2: Sel %d, want 9", l.Sel)
-	}
-	handle(&l, ui.Event{Button: ui.L2, Pressed: true})
-	if l.Sel != 0 {
-		t.Errorf("L2: Sel %d, want 0", l.Sel)
-	}
-	handle(&l, ui.Event{Button: ui.Down, Pressed: true})
-	if l.Sel != 1 {
-		t.Errorf("Down: Sel %d, want 1", l.Sel)
-	}
-	empty := ui.List{}
-	handle(&empty, ui.Event{Button: ui.R2, Pressed: true})
-	if empty.Sel != 0 {
-		t.Errorf("R2 on an empty list: Sel %d", empty.Sel)
-	}
-}
-
 func TestClockLine(t *testing.T) {
 	for in, want := range map[string]string{
 		"2026/11/11 10:00:01 github.com: i/o timeout\n2026/11/11 10:00:02 only 1 server(s) answered: clock not changed\n": "Only 1 server(s) answered: clock not changed",
@@ -115,6 +95,87 @@ func TestClockLine(t *testing.T) {
 		if got := clockLine([]byte(in)); got != want {
 			t.Errorf("clockLine(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// fakeProc writes a /proc fixture: /proc/stat with total CPU ticks, and
+// per process stat, cmdline and comm. procs are pid, ppid, comm, cmdline
+// (NUL-separated, "" for a kernel thread), utime and RSS pages.
+type fakeProc struct {
+	pid, ppid int
+	comm, cmd string
+	utime     int
+	rss       int
+}
+
+func writeProc(t *testing.T, dir string, total int, ps []fakeProc) {
+	t.Helper()
+	os.WriteFile(filepath.Join(dir, "stat"), []byte(fmt.Sprintf("cpu  %d 0 0 0 0 0 0 0 0 0\ncpu0 1 0 0 0\n", total)), 0o644)
+	os.WriteFile(filepath.Join(dir, "meminfo"), []byte("MemTotal: 100352 kB\nMemAvailable: 46080 kB\n"), 0o644)
+	for _, p := range ps {
+		d := filepath.Join(dir, fmt.Sprint(p.pid))
+		os.MkdirAll(d, 0o755)
+		// state ppid pgrp session tty tpgid flags minflt cminflt majflt cmajflt utime stime cutime cstime prio nice threads itreal starttime vsize rss
+		stat := fmt.Sprintf("%d (%s) S %d 0 0 0 0 0 0 0 0 0 %d 0 0 0 20 0 1 0 %d 1000 %d 0\n", p.pid, p.comm, p.ppid, p.utime, 500+p.pid, p.rss)
+		os.WriteFile(filepath.Join(d, "stat"), []byte(stat), 0o644)
+		os.WriteFile(filepath.Join(d, "cmdline"), []byte(p.cmd), 0o644)
+		os.WriteFile(filepath.Join(d, "comm"), []byte(p.comm+"\n"), 0o644)
+	}
+}
+
+// Sample reads a device-like /proc: kernel threads are left out, Onion's
+// programs are protected, CPU comes from the ticks between two samples and
+// the busiest is listed first.
+func TestSampleFixture(t *testing.T) {
+	dir := t.TempDir()
+	old := procDir
+	procDir = dir
+	t.Cleanup(func() { procDir = old })
+	ps := []fakeProc{
+		{1, 0, "init", "init\x00", 0, 50},
+		{2, 0, "kthreadd", "", 0, 0},
+		{300, 1, "MainUI", "./MainUI\x00", 10, 3000},
+		{310, 1, "keymon", "./bin/keymon\x00", 0, 100},
+		{400, 1, "retroarch", "/mnt/SDCARD/RetroArch/retroarch\x00-v\x00", 100, 9000},
+		{500, 1, "sh", "sh\x00/mnt/SDCARD/.tmp_update/runtime.sh\x00", 0, 200},
+		{600, 1, "tailscaled", "/mnt/SDCARD/App/MiniScale/bin/tailscaled\x00", 5, 4000},
+	}
+	writeProc(t, dir, 1000, ps)
+	smp := newSampler()
+	smp.Sample()
+	ps[2].utime += 20  // MainUI: 20 of 200 ticks
+	ps[4].utime += 100 // retroarch: 100 of 200
+	writeProc(t, dir, 1200, ps)
+	got := smp.Sample()
+	byPID := map[int]Proc{}
+	for _, p := range got {
+		byPID[p.PID] = p
+	}
+	if _, ok := byPID[2]; ok || len(got) != 6 {
+		t.Fatalf("listed %v", pids(got))
+	}
+	if got[0].PID != 400 || got[0].CPU != 50 || byPID[300].CPU != 10 {
+		t.Errorf("CPU: first %d at %.0f%%, MainUI %.0f%%", got[0].PID, got[0].CPU, byPID[300].CPU)
+	}
+	for _, pid := range []int{1, 300, 310, 500} {
+		if !onion(byPID[pid]) {
+			t.Errorf("%d (%s) not protected: %q", pid, byPID[pid].Name, byPID[pid].Protected)
+		}
+	}
+	for _, pid := range []int{400, 600} {
+		if byPID[pid].Protected != "" {
+			t.Errorf("%s protected: %q", byPID[pid].Name, byPID[pid].Protected)
+		}
+	}
+	if p := byPID[300]; p.Name != "Onion menu" || p.RSS != 3000*int64(os.Getpagesize()) || p.start != 800 {
+		t.Errorf("MainUI: %+v", p)
+	}
+	if memLine(meminfo()) != "45 MB free" {
+		t.Errorf("memory: %q", memLine(meminfo()))
+	}
+	// End refuses a protected program without looking it up or signalling
+	if err := End(byPID[300]); !errors.Is(err, errRefused) {
+		t.Errorf("End(MainUI) = %v", err)
 	}
 }
 
@@ -166,11 +227,14 @@ func TestEnd(t *testing.T) {
 
 func TestMemLine(t *testing.T) {
 	m := parseMeminfo("MemTotal:         100352 kB\nMemFree:  1 kB\nMemAvailable:      46080 kB\nSwapTotal:        131072 kB\nSwapFree:         128000 kB\n")
-	if got, want := memLine(m), "45.0 of 98.0 MB free · 3.0 MB swap"; got != want {
+	if got, want := memLine(m), "45 MB free · 3 MB swap"; got != want {
 		t.Errorf("memLine = %q, want %q", got, want)
 	}
+	if got := memLine(nil); got != "" {
+		t.Errorf("unreadable: %q", got)
+	}
 	delete(m, "SwapTotal")
-	if got, want := memLine(m), "45.0 of 98.0 MB free"; got != want {
+	if got, want := memLine(m), "45 MB free"; got != want {
 		t.Errorf("no swap: %q, want %q", got, want)
 	}
 }
@@ -181,5 +245,76 @@ func TestToggleNote(t *testing.T) {
 	}
 	if got := toggleNote(StartItem{Name: "clocksync"}); got != "clocksync is on from the next boot" {
 		t.Errorf("on: %q", got)
+	}
+}
+
+// The clocksync row says how its last run went, or what it does when it
+// hasn't run since boot.
+func TestClockStatus(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TASKS_SYSDIR", dir)
+	old := clockLog
+	clockLog = filepath.Join(dir, "clocksync.log")
+	t.Cleanup(func() { clockLog = old })
+	script, err := os.ReadFile("../../startup/clocksync.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(dir, "startup"), 0o755)
+	os.WriteFile(filepath.Join(dir, "startup", "clocksync.sh"), script, 0o755)
+	desc := func() string { t.Helper(); return StartItems()[0].Desc }
+	if got := desc(); got != "Sets the clock over HTTPS at boot." {
+		t.Errorf("not run: %q", got)
+	}
+	for log, want := range map[string]string{
+		"2026/11/28 08:00:01 servers say 2026-11-28T08:00:04Z (clock off by 3.1 s)\n2026/11/28 08:00:01 clock set\n":      "Last run: Clock set",
+		"2026/11/28 08:00:01 servers say 2026-11-28T08:00:01Z (clock off by 0.4 s)\n":                                     "Last run: Clock was right",
+		"2026/11/28 08:01:00 github.com: i/o timeout\n2026/11/28 08:01:00 only 1 server(s) answered: clock not changed\n": "Not set: only 1 server(s) answered",
+		"": "Sets the clock over HTTPS at boot.",
+	} {
+		os.WriteFile(clockLog, []byte(log), 0o644)
+		if got := desc(); got != want {
+			t.Errorf("%q: %q, want %q", log, got, want)
+		}
+	}
+}
+
+// Running keeps the same program selected when the list is sampled again
+// and its row moves.
+func TestRunningKeepsSelection(t *testing.T) {
+	t.Setenv("MINIDECK_UI_NULL", "1")
+	scr, err := ui.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk := &tasks{scr: scr, procs: sample}
+	tk.drawRunning()
+	tk.run1.Sel = 4 // filebrowser, PID 55
+	busy := append([]Proc{}, sample...)
+	busy[4].CPU = 90
+	tk.procs = append([]Proc{busy[4]}, append(busy[:4:4], busy[5:]...)...)
+	tk.drawRunning()
+	if tk.run1.Sel != 0 || tk.shown[0].PID != 55 {
+		t.Errorf("selected row %d, PID %d", tk.run1.Sel, tk.shown[tk.run1.Sel].PID)
+	}
+	tk.procs = sample[:2] // it ended: the selection stays on a row
+	tk.drawRunning()
+	if tk.run1.Sel < 0 || tk.run1.Sel >= len(tk.shown) {
+		t.Errorf("selected row %d of %d", tk.run1.Sel, len(tk.shown))
+	}
+}
+
+// The Running subtitle fits the header at its longest: two-digit free
+// memory and swap in use, a busy CPU and the longest order.
+func TestRunningSubFits(t *testing.T) {
+	m := parseMeminfo("MemTotal: 103320 kB\nMemAvailable: 101000 kB\nSwapTotal: 131072 kB\nSwapFree: 30000 kB\n")
+	for _, c := range []Settings{{}, {Sort: "memory"}, {Sort: "name"}} {
+		sub := runningSub(m, 100, c)
+		if w := ui.Measure(ui.Small, sub); w > ui.W-50 {
+			t.Errorf("%q is %d px, the header has %d", sub, w, ui.W-50)
+		}
+	}
+	if got := runningSub(nil, 5, Settings{}); got != "CPU 5% · by CPU" {
+		t.Errorf("no meminfo: %q", got)
 	}
 }

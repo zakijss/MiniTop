@@ -9,7 +9,7 @@
 What's running on a Miyoo Mini Plus, what starts at boot and what fills the SD card. It also keeps the clock right. Part of [MiniDeck](https://github.com/zakijss/MiniDeck).
 
 - **Running:** programs with their memory and CPU use, and the free memory and swap above them. **A** ends one after asking (Onion's own processes are protected).
-- **Startup:** the scripts Onion runs at boot, each turned on or off from the next boot.
+- **Startup:** the scripts Onion runs at boot, each turned on or off from the next boot. clocksync's row says how its last run went.
 - **Storage:** free space on the card and how much each folder takes, largest first (Roms by system, App by app). **A** opens a folder; inside one, **X** deletes the selected file or folder after asking.
 - **Clean up** (**X** on Storage): MiniMart's downloads, MiniTape's saved songs, Onion's game list caches, logs, macOS leftovers (`._` files, `.DS_Store`, `.Trashes`) and empty folders. Each one lists what it deletes before you confirm; games, saves and settings are never part of it.
 - **Duplicates** (**Y** on Storage): games under `Roms` that are byte for byte the same. **X** deletes one copy after asking; the last copy, and a disc that a `.cue`, `.m3u`, `.gdi` or `.ccd` names, are kept.

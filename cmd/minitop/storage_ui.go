@@ -101,14 +101,13 @@ func (t *tasks) drawStorage() {
 		pct = float64(total-free) / float64(total) * 100
 	}
 	w := s.Text(card.Min.X+16, card.Min.Y+10, fmt.Sprintf("Used %s · %.0f%%", size(total-free), pct), ui.Heading, ui.Text)
-	avail, _ := Memory()
-	sfree, stotal := swapInfo()
-	mem := fmt.Sprintf("RAM %.0f MB free", float64(avail)/(1<<20))
+	m := meminfo()
+	mem := fmt.Sprintf("RAM %.0f MB free", float64(m["MemAvailable"])/(1<<20))
 	room := card.Dx() - 32 - w - 20
-	if long := mem + fmt.Sprintf(" · swap %.0f MB", float64(sfree)/(1<<20)); stotal > 0 && ui.Measure(ui.Small, long) <= room {
+	if long := mem + fmt.Sprintf(" · swap %.0f MB", float64(m["SwapFree"])/(1<<20)); m["SwapTotal"] > 0 && ui.Measure(ui.Small, long) <= room {
 		mem = long
 	}
-	if room > 40 {
+	if room > 40 && m["MemTotal"] > 0 {
 		s.TextRight(card.Max.X-16, card.Min.Y+14, ui.Fit(ui.Small, mem, room), ui.Small, ui.Muted)
 	}
 	s.Bar(image.Rect(card.Min.X+16, card.Max.Y-22, card.Max.X-16, card.Max.Y-10), pct/100, ui.Level(pct))
@@ -240,7 +239,7 @@ func (t *tasks) browse(scan *Scan, d *Dir) {
 			}
 			ents, more = Contents(d)
 		default:
-			handle(&l, ev)
+			l.Handle(ev)
 		}
 	}
 }
@@ -362,7 +361,7 @@ func (t *tasks) cleanup() {
 			}
 			t.cleanupList(scan, c)
 		default:
-			handle(&l, ev)
+			l.Handle(ev)
 		}
 	}
 }
@@ -396,7 +395,7 @@ func (t *tasks) cleanupList(scan *Scan, c *Cleanup) {
 			t.runCleanup(scan, c)
 			return
 		default:
-			handle(&l, ev)
+			l.Handle(ev)
 		}
 	}
 }

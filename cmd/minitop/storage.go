@@ -513,7 +513,7 @@ func (c *Cleanup) run(root string, step func(done, total int)) (int, error) {
 			if first == nil {
 				first = err
 			}
-		} else if err := remove(p); err != nil {
+		} else if err := c.remove(p); err != nil {
 			if first == nil {
 				first = err
 			}
@@ -525,6 +525,38 @@ func (c *Cleanup) run(root string, step func(done, total int)) (int, error) {
 		}
 	}
 	return n, first
+}
+
+// remove deletes one path c lists. An empty folder is only removed while
+// it is still empty: files copied into it since the measurement (over FTP
+// or Samba, say) stay, and so does the folder.
+func (c *Cleanup) remove(p string) error {
+	if c.ID != "empty" {
+		return remove(p)
+	}
+	var dirs []string
+	err := filepath.WalkDir(p, func(q string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !e.IsDir() {
+			return refuse(filepath.Base(p) + " isn't empty any more")
+		}
+		dirs = append(dirs, q)
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i >= 0; i-- { // innermost first
+		if err := os.Remove(dirs[i]); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // cleanupOK re-checks a clean-up path just before it's deleted. On the
@@ -694,24 +726,4 @@ func (m *measurer) wait() {
 	if _, _, done, _ := m.state(); done != nil {
 		<-done
 	}
-}
-
-// swapInfo returns free and total swap from /proc/meminfo, in bytes.
-func swapInfo() (free, total int64) {
-	b, err := os.ReadFile("/proc/meminfo")
-	if err != nil {
-		return 0, 0
-	}
-	for _, line := range strings.Split(string(b), "\n") {
-		k, v, _ := strings.Cut(line, ":")
-		var n int64
-		fmt.Sscan(strings.TrimSuffix(strings.TrimSpace(v), " kB"), &n)
-		switch k {
-		case "SwapTotal":
-			total = n * 1024
-		case "SwapFree":
-			free = n * 1024
-		}
-	}
-	return
 }

@@ -57,6 +57,9 @@ var essential = map[string]string{
 	"udhcpc": "Wi-Fi", "dropbear": "Onion's SSH (turn it off in Tweaks › Network)",
 }
 
+// procDir is where the kernel lists processes; tests point it at a fixture.
+var procDir = "/proc"
+
 type sampler struct {
 	last      map[int]uint64
 	lastTotal uint64
@@ -77,7 +80,7 @@ func newSampler() *sampler {
 }
 
 func readPPID(pid int) (int, bool) {
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	b, err := os.ReadFile(fmt.Sprintf("%s/%d/stat", procDir, pid))
 	if err != nil {
 		return 0, false
 	}
@@ -100,7 +103,7 @@ func statFields(s string) []string {
 }
 
 func totalTicks() uint64 {
-	f, err := os.Open("/proc/stat")
+	f, err := os.Open(procDir + "/stat")
 	if err != nil {
 		return 0
 	}
@@ -121,7 +124,7 @@ func totalTicks() uint64 {
 func (s *sampler) Sample() []Proc {
 	total := totalTicks()
 	dt := total - s.lastTotal
-	ents, _ := os.ReadDir("/proc")
+	ents, _ := os.ReadDir(procDir)
 	page := int64(os.Getpagesize())
 	seen := map[int]uint64{}
 	var out []Proc
@@ -130,11 +133,11 @@ func (s *sampler) Sample() []Proc {
 		if err != nil {
 			continue
 		}
-		cmd, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+		cmd, err := os.ReadFile(fmt.Sprintf("%s/%d/cmdline", procDir, pid))
 		if err != nil || len(cmd) == 0 {
 			continue // a kernel thread, or gone
 		}
-		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		stat, err := os.ReadFile(fmt.Sprintf("%s/%d/stat", procDir, pid))
 		if err != nil {
 			continue
 		}
@@ -150,7 +153,7 @@ func (s *sampler) Sample() []Proc {
 		p.start, _ = strconv.ParseUint(f[19], 10, 64)
 		rss, _ := strconv.ParseInt(f[21], 10, 64)
 		p.RSS = rss * page
-		if c, err := os.ReadFile(fmt.Sprintf("/proc/%d/comm", pid)); err == nil {
+		if c, err := os.ReadFile(fmt.Sprintf("%s/%d/comm", procDir, pid)); err == nil {
 			p.Comm = strings.TrimSpace(string(c))
 		}
 		if prev, ok := s.last[pid]; ok && dt > 0 && p.ticks >= prev {
@@ -238,6 +241,9 @@ var termWait, gentleWait = 2 * time.Second, 5 * time.Second
 // is still the program that was listed: one that ended while the question
 // was on screen may have handed its PID to another.
 func End(p Proc) error {
+	if p.Protected != "" { // the screen asks first; this guards every other caller
+		return refuse(p.Protected)
+	}
 	if !running(p.PID, p.start) {
 		return nil
 	}
@@ -271,7 +277,7 @@ func End(p Proc) error {
 // not gone, not a zombie left for its parent to collect, not a newer
 // program with the same PID.
 func running(pid int, start uint64) bool {
-	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	b, err := os.ReadFile(fmt.Sprintf("%s/%d/stat", procDir, pid))
 	if err != nil {
 		return false
 	}
@@ -281,7 +287,7 @@ func running(pid int, start uint64) bool {
 
 // meminfo is /proc/meminfo's fields, in bytes.
 func meminfo() map[string]int64 {
-	b, _ := os.ReadFile("/proc/meminfo")
+	b, _ := os.ReadFile(procDir + "/meminfo")
 	return parseMeminfo(string(b))
 }
 
@@ -296,19 +302,17 @@ func parseMeminfo(s string) map[string]int64 {
 	return m
 }
 
-// Memory returns available and total RAM in bytes.
-func Memory() (avail, total int64) {
-	m := meminfo()
-	return m["MemAvailable"], m["MemTotal"]
-}
-
 // memLine is the memory part of the Running subtitle: free RAM, and the
 // swap in use when there is any (Onion can add a swap file).
 func memLine(m map[string]int64) string {
-	s := fmt.Sprintf("%.1f of %s free", float64(m["MemAvailable"])/(1<<20), mb(m["MemTotal"]))
+	if m["MemTotal"] <= 0 {
+		return "" // /proc/meminfo unreadable: say nothing rather than 0 MB
+	}
+	// whole MB and no total: with the swap, CPU and order beside it, more
+	// ran the subtitle off the screen
+	s := fmt.Sprintf("%.0f MB free", float64(m["MemAvailable"])/(1<<20))
 	if t := m["SwapTotal"]; t > 0 {
-		// short enough to fit the subtitle at 640 px with the swap shown
-		s += fmt.Sprintf(" · %s swap", mb(t-m["SwapFree"]))
+		s += fmt.Sprintf(" · %.0f MB swap", float64(t-m["SwapFree"])/(1<<20))
 	}
 	return s
 }

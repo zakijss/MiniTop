@@ -82,8 +82,8 @@ func (t *tasks) duplicates() {
 		case !done:
 			t.scr.Loading(cy, "Looking for duplicates…")
 			line := count(d.prog.Files.Load()) + " games found"
-			if tot := d.prog.Total.Load(); tot > 0 {
-				line += fmt.Sprintf(" · checking %s of %s", size(d.prog.Read.Load()), size(tot))
+			if tot := d.prog.Total.Load(); tot > 0 { // short enough for 640 px with gigabytes
+				line = fmt.Sprintf("%s games · checked %s of %s", count(d.prog.Files.Load()), size(d.prog.Read.Load()), size(tot))
 			}
 			t.scr.TextCenter(ui.W/2, cy+34, ui.Fit(ui.Small, line, area.Dx()), ui.Small, ui.Muted)
 		case err != nil:
@@ -128,7 +128,7 @@ func (t *tasks) duplicates() {
 				t.dupGroup(l.Sel)
 			}
 		default:
-			handle(&l, ev)
+			l.Handle(ev)
 		}
 	}
 }
@@ -216,7 +216,7 @@ func (t *tasks) dupGroup(gi int) {
 				return
 			}
 		default:
-			handle(&l, ev)
+			l.Handle(ev)
 		}
 	}
 }
