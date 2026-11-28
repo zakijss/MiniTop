@@ -16,7 +16,7 @@ All notable changes are listed here. The format follows
 - The line above Startup is shorter ("At boot: Main menu (Tweaks › System)") and fits the screen.
 - clocksync's boot script describes itself first, so its row on Startup reads "Sets the clock over HTTPS at boot." instead of where it was installed.
 - The progress line of Duplicates fits the screen.
-- Requires MiniDeck 1.3.1, with Mozilla's root certificates as of 23 November 2026 for clocksync.
+- Requires MiniDeck 1.3.2, with Mozilla's root certificates as of 23 November 2026 for clocksync.
 
 ### Fixed
 
