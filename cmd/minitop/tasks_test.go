@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -348,4 +349,30 @@ func TestRunningSubFits(t *testing.T) {
 	if got := runningSub(nil, 5, Settings{}); got != "CPU 5% · by CPU" {
 		t.Errorf("no meminfo: %q", got)
 	}
+}
+
+// Memory by app adds up each app's programs: by the App folder in the
+// program file or the command line, Onion's together, the rest alone.
+func TestByApp(t *testing.T) {
+	t.Setenv("TASKS_SDCARD", "/mnt/SDCARD")
+	ps := []Proc{
+		{PID: 1, Name: "MiniTape player", RSS: 10 << 20, Args: []string{"./minitape", "daemon"}, Exe: "/mnt/SDCARD/App/MiniTape/minitape"},
+		{PID: 2, Name: "Script: launch.sh", RSS: 1 << 20, Args: []string{"sh", "/mnt/SDCARD/App/MiniTape/launch.sh"}},
+		{PID: 3, Name: "MiniScale (Tailscale)", RSS: 30 << 20, Args: []string{"/mnt/SDCARD/App/MiniScale/bin/tailscaled"}},
+		{PID: 4, Name: "Onion menu", RSS: 5 << 20, Protected: "Onion needs it for the Onion menu", Args: []string{"./MainUI"}},
+		{PID: 5, Name: "Onion buttons", RSS: 2 << 20, Protected: "Onion needs it for the buttons", Args: []string{"./bin/keymon"}},
+		{PID: 6, Name: "Audio player (ffplay)", RSS: 4 << 20, Args: []string{"ffplay"}},
+		{PID: 7, Name: "RetroArch (game)", Comm: "retroarch", RSS: 20 << 20, Args: []string{"./retroarch"}},
+		{PID: 8, Name: "MiniTop (this app)", RSS: 3 << 20, Protected: "this app", Args: []string{"./minitop"}},
+	}
+	got := byApp(ps)
+	want := []AppMem{{"MiniScale", 30 << 20, 1}, {"RetroArch", 20 << 20, 1}, {"MiniTape", 11 << 20, 2},
+		{"Onion", 7 << 20, 2}, {"Audio player (ffplay)", 4 << 20, 1}, {"MiniTop", 3 << 20, 1}}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %+v", got)
+	}
+	// X on Running opens it; B goes back
+	tk := headless(t, t.TempDir(), ui.X, ui.Down, ui.X, ui.B)
+	tk.procs = ps
+	tk.run()
 }

@@ -138,7 +138,7 @@ func (t *tasks) run() {
 				case pageStorage:
 					t.cleanup()
 				default:
-					t.procs = t.smp.Sample()
+					t.appMemory()
 				}
 			case ui.Start:
 				switch t.page {
@@ -237,6 +237,47 @@ func (t *tasks) drawRunning() {
 	}
 	t.run1.Draw(s, image.Rect(20, top, ui.W-26, ui.H-58))
 	s.Present()
+}
+
+// appMemory is X on Running: the memory each app's programs use
+// together, largest first. X samples again, B goes back.
+func (t *tasks) appMemory() {
+	analytics.Screen("Memory by app")
+	l := ui.List{}
+	for fresh := false; ; {
+		if !fresh {
+			t.procs = t.smp.Sample()
+			l.Items = l.Items[:0]
+			for _, a := range byApp(t.procs) {
+				sub := "1 program"
+				if a.Procs != 1 {
+					sub = fmt.Sprintf("%d programs", a.Procs)
+				}
+				l.Items = append(l.Items, ui.Item{Label: a.Name, Sub: sub, Detail: mb(a.RSS)})
+			}
+			l.Sel = min(l.Sel, max(0, len(l.Items)-1))
+			fresh = true
+		}
+		top := t.scr.StaticFrame("Memory by app", "Memory shared by programs is counted for each",
+			ui.Hint{Button: "X", Label: "Refresh"}, ui.Hint{Button: "B", Label: "Back"})
+		l.Draw(t.scr, image.Rect(20, top, ui.W-26, ui.H-58))
+		t.scr.Present()
+		ev, ok, frame := t.scr.Next(t.input)
+		if !ok {
+			return
+		}
+		if frame || !acts(ev) {
+			continue
+		}
+		switch ev.Button {
+		case ui.B, ui.Menu:
+			return
+		case ui.X:
+			fresh = false
+		default:
+			l.Handle(ev)
+		}
+	}
 }
 
 // runningSub is the Running subtitle: memory, total CPU and the order.

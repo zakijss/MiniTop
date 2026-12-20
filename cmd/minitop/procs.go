@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ type Proc struct {
 	PID, PPID int
 	Comm      string // kernel name
 	Args      []string
+	Exe       string  // the program file, from /proc/PID/exe ("" if unreadable)
 	Name      string  // what people call it
 	RSS       int64   // bytes
 	CPU       float64 // percent of the whole CPU since the last sample
@@ -153,6 +155,7 @@ func (s *sampler) Sample() []Proc {
 		p.start, _ = strconv.ParseUint(f[19], 10, 64)
 		rss, _ := strconv.ParseInt(f[21], 10, 64)
 		p.RSS = rss * page
+		p.Exe, _ = os.Readlink(fmt.Sprintf("%s/%d/exe", procDir, pid))
 		if c, err := os.ReadFile(fmt.Sprintf("%s/%d/comm", procDir, pid)); err == nil {
 			p.Comm = strings.TrimSpace(string(c))
 		}
@@ -315,4 +318,54 @@ func memLine(m map[string]int64) string {
 		s += fmt.Sprintf(" · %.0f MB swap", float64(t-m["SwapFree"])/(1<<20))
 	}
 	return s
+}
+
+// AppMem is the memory the programs of one app use together.
+type AppMem struct {
+	Name  string
+	RSS   int64
+	Procs int
+}
+
+// appOf names the app a program belongs to: the folder under the card's
+// App it runs from (its program file or a path in its command line), else
+// Onion or RetroArch, else the program's own name.
+func appOf(p Proc) string {
+	apps := sdcard() + "/App/"
+	for _, a := range append([]string{p.Exe}, p.Args...) {
+		if _, rest, ok := strings.Cut(a, apps); ok {
+			if name, _, _ := strings.Cut(rest, "/"); name != "" {
+				return name
+			}
+		}
+	}
+	switch {
+	case p.Protected == "this app":
+		return "MiniTop"
+	case onion(p) || slices.ContainsFunc(p.Args, func(a string) bool { return strings.Contains(a, "/.tmp_update/") }):
+		return "Onion"
+	case p.Comm == "retroarch" || strings.Contains(p.Exe, "/RetroArch/"):
+		return "RetroArch"
+	}
+	return p.Name
+}
+
+// byApp adds up the memory of the programs of each app, largest first.
+// Memory two programs share is counted for each.
+func byApp(procs []Proc) []AppMem {
+	idx := map[string]int{}
+	var out []AppMem
+	for _, p := range procs {
+		n := appOf(p)
+		i, ok := idx[n]
+		if !ok {
+			i = len(out)
+			idx[n] = i
+			out = append(out, AppMem{Name: n})
+		}
+		out[i].RSS += p.RSS
+		out[i].Procs++
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].RSS > out[j].RSS })
+	return out
 }

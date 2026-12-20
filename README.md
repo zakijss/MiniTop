@@ -25,7 +25,7 @@ Needs a Miyoo Mini Plus on Onion OS 4.4, with Wi-Fi. Other devices and firmwares
 
 ## Using it
 
-**L1**/**R1** move between Running, Startup and Storage, **L2**/**R2** jump to the top or bottom of a list, and **SELECT** opens Appearance. On Running, **START** sorts by CPU, memory or name and **Y** opens Settings, which can also hide Onion's own processes. On Startup, **X** sets the clock now, for when Wi-Fi came up after boot; clocksync is turned off there too. On Storage, **START** measures the card again (it takes a few seconds, in the background).
+**L1**/**R1** move between Running, Startup and Storage, **L2**/**R2** jump to the top or bottom of a list, and **SELECT** opens Appearance. On Running, **START** sorts by CPU, memory or name, **X** shows memory by app (an app's programs added up) and **Y** opens Settings, which can also hide Onion's own processes. On Startup, **X** sets the clock now, for when Wi-Fi came up after boot; clocksync is turned off there too. On Storage, **START** measures the card again (it takes a few seconds, in the background).
 
 A program is asked to quit and forced two seconds later. MiniFin's video player and ffplay are never forced, since forcing a video player can freeze the screen until a restart.
 
