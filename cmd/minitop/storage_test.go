@@ -191,6 +191,8 @@ func TestProtectedName(t *testing.T) {
 		"turnkey.sh": false, "id_rsa": true, "secrets.enc": true, "secrets.json": true, "private_key.json": true,
 		"monkey.png": false, "keyboard.cfg": false, "Lock and Key.gba": false, "key-config.cfg": false,
 		"keymap.cfg": false, "Secret of Mana.sfc": false, "secretary.txt": false,
+		"ssh_host_rsa_key": true, "dropbear_rsa_host_key": true, "deploy_key": true, "minideck.key.bak": true,
+		"state.enc.old": true, "host_keys": true, "cacert.pem.1": true,
 	} {
 		if got := protectedName(name); got != want {
 			t.Errorf("%q: %v", name, got)
