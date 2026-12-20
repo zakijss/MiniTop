@@ -3,6 +3,8 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/zakijss/minideck/ui"
@@ -86,7 +88,7 @@ func TestSettingsChange(t *testing.T) {
 	var got []string
 	for range 4 {
 		s = s.change(0, 1)
-		got = append(got, settingsItems(s)[0].Detail)
+		got = append(got, settingsItems(s, "")[0].Detail)
 	}
 	if want := []string{"Memory", "Name", "CPU", "Memory"}; !sameStrings(got, want) {
 		t.Errorf("RIGHT: %v", got)
@@ -94,7 +96,7 @@ func TestSettingsChange(t *testing.T) {
 	if s = (Settings{}).change(0, -1); s.Sort != "name" {
 		t.Errorf("LEFT from CPU: %q", s.Sort)
 	}
-	if s = (Settings{}).change(1, 1); !s.HideOnion || settingsItems(s)[1].Detail != "Hidden" {
+	if s = (Settings{}).change(1, 1); !s.HideOnion || settingsItems(s, "")[1].Detail != "Hidden" {
 		t.Errorf("Onion's programs: %+v", s)
 	}
 	if s.change(1, -1).HideOnion {
@@ -187,4 +189,53 @@ func fakeMeminfo(t *testing.T) {
 	old := procDir
 	procDir = d
 	t.Cleanup(func() { procDir = old })
+}
+
+// Settings › Time zone steps through the list; a zone is kept for
+// clocksync and sets Onion's offset now, and stepping back to Onion's
+// removes the file and leaves the offset.
+func TestTimeZone(t *testing.T) {
+	sys := t.TempDir()
+	t.Setenv("TASKS_SYSDIR", sys)
+	os.MkdirAll(filepath.Join(sys, "config"), 0o755)
+	if stepZone("", 1) != "UTC" || stepZone("", -1) != zones[len(zones)-1] || stepZone("Mars/Base", 1) != "" {
+		t.Fatal("stepping")
+	}
+	t.Setenv("MINIDECK_UI_NULL", "1")
+	scr, err := ui.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	keys := []ui.Button{ui.Y, ui.Down, ui.Down}
+	for range slices.Index(zones, "Asia/Tokyo") {
+		keys = append(keys, ui.Right)
+	}
+	in := make(chan ui.Event, len(keys)+1)
+	for _, b := range append(keys, ui.B) {
+		in <- ui.Event{Button: b, Pressed: true}
+	}
+	close(in)
+	tk := &tasks{scr: scr, input: in, dir: dir, smp: newSampler(), procs: sample}
+	tk.run()
+	if z := loadZone(dir); z != "Asia/Tokyo" {
+		t.Fatalf("zone %q", z)
+	}
+	for _, f := range []string{".tz", ".tz_sync"} {
+		if b, _ := os.ReadFile(filepath.Join(sys, "config", f)); string(b) != "UTC-09:00\n" {
+			t.Errorf("%s: %q", f, b)
+		}
+	}
+	if it := zoneItem("Asia/Tokyo"); it.Detail != "Tokyo" || !strings.HasPrefix(it.Sub, "UTC+09:00 now") {
+		t.Errorf("row %+v", it)
+	}
+	if it := zoneItem("America/New_York"); it.Detail != "New York" {
+		t.Errorf("row %+v", it)
+	}
+	if err := saveZone(dir, ""); err != nil || loadZone(dir) != "" {
+		t.Errorf("Onion's: %v, %q", err, loadZone(dir))
+	}
+	if b, _ := os.ReadFile(filepath.Join(sys, "config", ".tz")); string(b) != "UTC-09:00\n" {
+		t.Errorf("Onion's offset changed: %q", b)
+	}
 }

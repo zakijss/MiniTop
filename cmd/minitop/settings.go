@@ -101,8 +101,11 @@ func arrange(procs []Proc, s Settings) []Proc {
 	return out
 }
 
-// settingsItems are the rows of Settings.
-func settingsItems(s Settings) []ui.Item {
+// zoneRow is the Time zone row of Settings.
+const zoneRow = 2
+
+// settingsItems are the rows of Settings; zone is the picked time zone.
+func settingsItems(s Settings, zone string) []ui.Item {
 	o := sorts[sortIndex(s.Sort)]
 	onionRow := ui.Item{Label: "Onion's programs", Icon: "gear", Detail: "Shown", Sub: "Menu, sound, Wi-Fi and more"}
 	if s.HideOnion {
@@ -111,6 +114,7 @@ func settingsItems(s Settings) []ui.Item {
 	return []ui.Item{
 		{Label: "Sort by", Icon: "list", Detail: o.name, Sub: o.about},
 		onionRow,
+		zoneItem(zone),
 		ui.AboutItem(appName),
 		ui.AppearanceItem(),
 		ui.AnalyticsItem(appName),
@@ -133,7 +137,8 @@ func (s Settings) change(i, d int) Settings {
 // LEFT to the one before; A on Appearance opens it.
 func (t *tasks) settings() {
 	analytics.Screen("Settings")
-	l := ui.List{Items: settingsItems(t.cfg)}
+	zone := loadZone(t.dir)
+	l := ui.List{Items: settingsItems(t.cfg, zone)}
 	for {
 		top := t.scr.StaticFrame("Settings", "", ui.Hint{Button: "A", Label: "Change"}, ui.Hint{Button: "B", Label: "Back"})
 		l.Draw(t.scr, image.Rect(20, top, ui.W-26, ui.H-58))
@@ -165,10 +170,17 @@ func (t *tasks) settings() {
 			t.scr.About(t.input, appName)
 		case usage:
 			t.scr.Analytics(t.input, appName)
+		case l.Sel == zoneRow:
+			next := stepZone(zone, d)
+			if err := saveZone(t.dir, next); err != nil {
+				t.scr.Notice(t.input, "Couldn't save", err.Error()+". Check that the card has free space.")
+			} else {
+				zone = next
+			}
 		default:
 			t.setSettings(t.cfg.change(l.Sel, d))
 		}
-		l.Items = settingsItems(t.cfg)
+		l.Items = settingsItems(t.cfg, zone)
 	}
 }
 

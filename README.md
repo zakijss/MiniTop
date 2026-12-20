@@ -31,7 +31,7 @@ A program is asked to quit and forced two seconds later. MiniFin's video player 
 
 The card has no trash, so a delete is final. MiniTop won't delete Onion's files, the card's top-level folders, whole app folders (remove apps in MiniMart, which also takes out their boot scripts), MiniKey's vault, or any key or `.enc` file.
 
-For daylight saving, put a zone name such as `Europe/Berlin` in `App/MiniTop/timezone`.
+**Settings > Time zone** picks a zone such as Berlin or New York. MiniTop sets Onion's offset to it at once, and clocksync sets it again at every boot, so daylight saving changes are followed. The pick is kept in `App/MiniTop/timezone`, which also takes any other zone name such as `Europe/Lisbon`.
 
 ## Privacy
 
