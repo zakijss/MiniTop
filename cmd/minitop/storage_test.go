@@ -199,6 +199,12 @@ func TestProtectedName(t *testing.T) {
 func TestCheckDelete(t *testing.T) {
 	root := card(t, sampleCard)
 	j := func(p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
+	// the card is FAT, so another spelling is the same folder
+	for _, p := range []string{"app/minikey/vault.enc", "APP/MINITOP/settings.json", ".TMP_UPDATE/bin/x", "app/MiniMart"} {
+		if err := checkDelete(root, j(p)); !errors.Is(err, errRefused) {
+			t.Errorf("%s: %v, want it refused", p, err)
+		}
+	}
 	for p, ok := range map[string]bool{
 		"Roms/GBA/Pokemon.gba":             true,
 		"Roms/GBA":                         true,

@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -376,14 +377,18 @@ func checkDelete(root, p string) error {
 	}
 	rel = filepath.ToSlash(rel)
 	parts := strings.Split(rel, "/")
+	// the card is FAT: "app/minikey" is the same folder as "App/MiniKey"
+	is := func(i int, names ...string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(parts[i], n) })
+	}
 	switch {
 	case len(parts) == 1:
 		return refuse("the card's top level is Onion's layout. Open the folder and delete what's in it")
-	case parts[0] == ".tmp_update" || parts[0] == "miyoo" || parts[0] == "miyoo354":
+	case is(0, ".tmp_update", "miyoo", "miyoo354"):
 		return refuse("these are Onion's own files")
-	case parts[0] == "App" && (parts[1] == "MiniKey" || parts[1] == "MiniTop"):
+	case is(0, "App") && is(1, "MiniKey", "MiniTop"):
 		return refuse(parts[1] + "'s files are kept")
-	case parts[0] == "App" && len(parts) == 2:
+	case is(0, "App") && len(parts) == 2:
 		return refuse("remove apps in MiniMart, which also takes out their boot scripts")
 	}
 	fi, err := os.Lstat(p)
