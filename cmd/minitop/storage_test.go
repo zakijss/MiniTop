@@ -740,3 +740,55 @@ func TestStorageScreens(t *testing.T) {
 	shot("15-duplicates", func(tk *tasks) { tk.dupes = finished(); tk.duplicates() })
 	shot("16-duplicates-game", func(tk *tasks) { tk.dupes = finished(); tk.dupGroup(0) })
 }
+
+// A clean-up's question counts what is there now: a file added to a
+// listed folder since the measurement is counted, a listed file deleted
+// since is dropped.
+func TestCleanupRefresh(t *testing.T) {
+	root := card(t, sampleCard)
+	s, err := measure(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := func(p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
+	c := s.Cleanup("junk")
+	paths, files := len(c.Paths), c.Files
+	os.WriteFile(j(".Trashes/501/more.gba"), make([]byte, 5000), 0o644)
+	os.Remove(j(".DS_Store"))
+	c.refresh()
+	if len(c.Paths) != paths-1 || c.Files != files {
+		t.Errorf("%d paths, %d files; want %d, %d", len(c.Paths), c.Files, paths-1, files)
+	}
+	var sum int64
+	for i, p := range c.Paths {
+		sz, n, err := usage(p)
+		if err != nil || sz != c.Sizes[i] || n != c.Count[i] {
+			t.Errorf("%s: %d bytes %d files %v; listed %d, %d", p, sz, n, err, c.Sizes[i], c.Count[i])
+		}
+		sum += sz
+	}
+	if sum != c.Size {
+		t.Errorf("size %d, paths add up to %d", c.Size, sum)
+	}
+	if sz, n, _ := usage(j(".Trashes")); n != 2 || sz < 9000 {
+		t.Errorf(".Trashes: %d bytes, %d files", sz, n)
+	}
+}
+
+// A file deleted since the measurement only says so when X is pressed on it.
+func TestBrowseDeleteGone(t *testing.T) {
+	root := card(t, map[string]int{"Media/music/song.mp3": 1000})
+	tk := headless(t, root, ui.X, ui.A, ui.B)
+	tk.disk.start()
+	tk.disk.wait()
+	s, _, _, _ := tk.disk.state()
+	media := s.dirOf(filepath.Join(root, "Media"))
+	if err := os.Remove(filepath.Join(root, "Media/music/song.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(root, "Media/music"))
+	tk.browse(s, media)
+	if s.dirOf(filepath.Join(root, "Media/music")) != nil {
+		t.Error("still in the tree")
+	}
+}

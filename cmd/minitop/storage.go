@@ -434,6 +434,42 @@ func warning(root, p string) string {
 	return ""
 }
 
+// usage measures p as it is now: the space it takes (a folder with
+// everything in it) and the files in it (1 for a file). Links aren't
+// followed.
+func usage(p string) (size int64, files int, err error) {
+	err = filepath.WalkDir(p, func(q string, e fs.DirEntry, err error) error {
+		if err != nil {
+			if q == p {
+				return err
+			}
+			return nil // unreadable inside: count what can be read
+		}
+		fi, err := e.Info()
+		if err != nil {
+			return nil // gone since it was listed
+		}
+		size += onDisk(fi)
+		if !e.IsDir() {
+			files++
+		}
+		return nil
+	})
+	return size, files, err
+}
+
+// refresh measures c's paths again just before they are deleted, so the
+// question counts what is there now; paths that are gone are dropped.
+func (c *Cleanup) refresh() {
+	old := *c
+	c.Paths, c.Sizes, c.Count, c.Size, c.Files = nil, nil, nil, 0, 0
+	for _, p := range old.Paths {
+		if sz, n, err := usage(p); err == nil {
+			c.add(p, sz, n)
+		}
+	}
+}
+
 // remove deletes p (a file or a folder with everything in it). A path
 // that's already gone counts as removed.
 func remove(p string) error {

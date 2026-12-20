@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"time"
@@ -255,24 +256,33 @@ func reason(err error) string {
 
 // delete asks before deleting e for good, unless checkDelete refuses it.
 func (t *tasks) delete(scan *Scan, e Entry) {
-	if err := checkDelete(scan.Root, e.Path); err != nil {
-		if errors.Is(err, errRefused) {
-			t.scr.Notice(t.input, "Can't delete "+e.Name, reason(err))
-		} else {
-			t.scr.Notice(t.input, "Can't delete "+e.Name, err.Error())
-		}
+	err := checkDelete(scan.Root, e.Path)
+	var now int64
+	var files int
+	if err == nil {
+		// the measurement may be old: count what is there now
+		now, files, err = usage(e.Path)
+	}
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		scan.Forget(e.Path, e.Size, 1, e.Dir)
+		t.disk.keep(scan)
+		t.scr.Notice(t.input, e.Name+" is gone", "It was deleted since the card was measured.")
+		return
+	case errors.Is(err, errRefused):
+		t.scr.Notice(t.input, "Can't delete "+e.Name, reason(err))
+		return
+	case err != nil:
+		t.scr.Notice(t.input, "Can't delete "+e.Name, err.Error())
 		return
 	}
-	what := "This file"
-	if e.Dir != nil {
-		what = "This folder and the " + count(int64(e.Dir.Files)) + " files in it"
-		if e.Dir.Files == 1 {
-			what = "This folder and the file in it"
-		}
+	what := "This folder and the " + count(int64(files)) + " files in it"
+	if files == 1 {
+		what = "This folder and the file in it"
 	}
-	body := fmt.Sprintf("%s (%s) are deleted for good: the card has no trash.%s", what, size(e.Size), warning(scan.Root, e.Path))
+	body := fmt.Sprintf("%s (%s) are deleted for good: the card has no trash.%s", what, size(now), warning(scan.Root, e.Path))
 	if e.Dir == nil {
-		body = fmt.Sprintf("This file (%s) is deleted for good: the card has no trash.%s", size(e.Size), warning(scan.Root, e.Path))
+		body = fmt.Sprintf("This file (%s) is deleted for good: the card has no trash.%s", size(now), warning(scan.Root, e.Path))
 	}
 	if !t.scr.Confirm(t.input, "Delete "+e.Name+"?", body, "Delete") {
 		return
@@ -403,7 +413,12 @@ func (t *tasks) cleanupList(scan *Scan, c *Cleanup) {
 // runCleanup asks, deletes everything c lists with a progress line, says
 // how much was freed, and measures the card again.
 func (t *tasks) runCleanup(scan *Scan, c *Cleanup) {
+	c.refresh() // the measurement may be old: count what is there now
 	n := len(c.Paths)
+	if n == 0 {
+		t.scr.Notice(t.input, c.Name, "Nothing to clean up here any more.")
+		return
+	}
 	noun := "items"
 	if n == 1 {
 		noun = "item"
