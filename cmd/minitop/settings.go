@@ -111,6 +111,7 @@ func settingsItems(s Settings) []ui.Item {
 	return []ui.Item{
 		{Label: "Sort by", Icon: "list", Detail: o.name, Sub: o.about},
 		onionRow,
+		ui.AboutItem(appName),
 		ui.AppearanceItem(),
 		ui.AnalyticsItem(appName),
 	}
@@ -153,13 +154,15 @@ func (t *tasks) settings() {
 		case ui.B, ui.Menu:
 			return
 		}
-		appearance, usage := l.Sel == len(l.Items)-2, l.Sel == len(l.Items)-1
+		about, appearance, usage := l.Sel == len(l.Items)-3, l.Sel == len(l.Items)-2, l.Sel == len(l.Items)-1
 		switch {
-		case d == 0 || ((appearance || usage) && ev.Button != ui.A):
+		case d == 0 || ((about || appearance || usage) && ev.Button != ui.A):
 			l.Handle(ev)
 			continue
 		case appearance:
 			t.scr.Appearance(t.input)
+		case about:
+			t.scr.About(t.input, appName)
 		case usage:
 			t.scr.Analytics(t.input, appName)
 		default:
