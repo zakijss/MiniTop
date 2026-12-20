@@ -60,6 +60,37 @@ func TestStartupToggle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "startup", "custom.sh")); err != nil {
 		t.Fatal("not turned back on")
 	}
+
+	// an older copy that is off doesn't replace a newer one when turned on,
+	// and a newer one that is off does replace an older one
+	sh := filepath.Join(dir, "startup", "custom.sh")
+	for _, offNewer := range []bool{false, true} {
+		os.WriteFile(sh+".off", []byte("#!/bin/sh\n# Off copy.\n"), 0644)
+		os.WriteFile(sh, []byte("#!/bin/sh\n# On copy.\n"), 0644)
+		old, now := time.Now().Add(-time.Hour), time.Now()
+		if offNewer {
+			old, now = now, old
+		}
+		os.Chtimes(sh+".off", old, old)
+		os.Chtimes(sh, now, now)
+		for _, it := range StartItems() {
+			if !it.On {
+				if err := it.Toggle(); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		want := "# On copy."
+		if offNewer {
+			want = "# Off copy."
+		}
+		if b, _ := os.ReadFile(sh); !strings.Contains(string(b), want) {
+			t.Errorf("off copy newer %v: custom.sh is %q", offNewer, b)
+		}
+		if _, err := os.Stat(sh + ".off"); err == nil {
+			t.Errorf("off copy newer %v: the older copy is still there", offNewer)
+		}
+	}
 }
 
 // Holding a button acts once, except on the d-pad, which scrolls.

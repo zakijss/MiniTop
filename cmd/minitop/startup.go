@@ -98,16 +98,28 @@ func (it StartItem) Toggle() error {
 			return os.Remove(it.flag)
 		}
 		if strings.HasSuffix(it.File, ".off") {
-			if err := os.Rename(it.File, strings.TrimSuffix(it.File, ".off")); err != nil {
+			if err := move(it.File, strings.TrimSuffix(it.File, ".off")); err != nil {
 				return err
 			}
 		}
 		return os.WriteFile(it.flag, nil, 0644)
 	}
 	if it.On {
-		return os.Rename(it.File, it.File+".off")
+		return move(it.File, it.File+".off")
 	}
-	return os.Rename(it.File, strings.TrimSuffix(it.File, ".off"))
+	return move(it.File, strings.TrimSuffix(it.File, ".off"))
+}
+
+// move renames from to to, unless to is already there and newer (an
+// update installed a new clocksync.sh while the old one was off, say):
+// then to is kept and from, the older copy, is removed.
+func move(from, to string) error {
+	if a, err := os.Stat(from); err == nil {
+		if b, err := os.Stat(to); err == nil && b.ModTime().After(a.ModTime()) {
+			return os.Remove(from)
+		}
+	}
+	return os.Rename(from, to)
 }
 
 // OnionStartApp says what Onion opens at boot (Tweaks › System › Startup).
