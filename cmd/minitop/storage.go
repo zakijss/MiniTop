@@ -143,8 +143,9 @@ func emptyOK(rel string) bool {
 
 // protectedRe matches files that hold keys or secrets: never deleted from
 // here (minideck.key, hostkey_ed25519, authorized_keys, state.enc, *.pem,
-// id_ed25519). "key" must stand as its own word, so Donkey Kong is fine.
-var protectedRe = regexp.MustCompile(`(?i)(^|[._ -])(host)?keys?([._ -]|$)|hostkey|authorized_keys|\.enc$|\.pem$|^id_(rsa|ecdsa|ed25519|dsa)`)
+// id_ed25519, keys, api_key.txt, secrets.json). A "key" elsewhere in a name
+// (monkey.png, keyboard.cfg, Lock and Key.gba) is not one.
+var protectedRe = regexp.MustCompile(`(?i)\.(key|pem|enc)$|^(host|api|private|secret)?[_-]?keys?(\.\w+)?$|hostkey|authorized_keys|^id_(rsa|ecdsa|ed25519|dsa)|^secrets?([._-]|$)`)
 
 func protectedName(name string) bool { return protectedRe.MatchString(name) }
 
