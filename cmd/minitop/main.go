@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zakijss/minideck/analytics"
 	"github.com/zakijss/minideck/appdir"
 	"github.com/zakijss/minideck/ui"
 	"github.com/zakijss/minideck/version"
@@ -29,12 +30,18 @@ func main() {
 		log.Fatal(err)
 	}
 	defer scr.Close()
+	analytics.Start(appName)
+	defer analytics.Close()
 	t := &tasks{scr: scr, input: ui.Input(), smp: newSampler(), dir: appdir.Dir(), disk: &measurer{root: sdcard(), dir: appdir.Dir()}}
 	t.cfg = loadSettings(t.dir)
 	t.smp.Sample() // first sample: CPU needs two
 	t.procs = t.smp.Sample()
+	scr.AskAnalytics(t.input, appName)
 	t.run()
 }
+
+// appName is the app's name in usage data (see minideck/analytics).
+const appName = "MiniTop"
 
 type tasks struct {
 	scr   *ui.Screen
@@ -84,13 +91,16 @@ func (t *tasks) run() {
 		var redraw <-chan time.Time
 		switch t.page {
 		case pageStartup:
+			analytics.Screen("Startup")
 			t.drawStartup()
 		case pageStorage:
+			analytics.Screen("Storage")
 			t.drawStorage()
 			if _, _, done, _ := t.disk.state(); done != nil {
 				measuring, redraw = done, time.After(250*time.Millisecond)
 			}
 		default:
+			analytics.Screen("Tasks")
 			t.drawRunning()
 		}
 		select {

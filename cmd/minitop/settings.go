@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/zakijss/minideck/analytics"
 	"github.com/zakijss/minideck/atomicfile"
 	"github.com/zakijss/minideck/ui"
 )
@@ -111,6 +112,7 @@ func settingsItems(s Settings) []ui.Item {
 		{Label: "Sort by", Icon: "list", Detail: o.name, Sub: o.about},
 		onionRow,
 		ui.AppearanceItem(),
+		ui.AnalyticsItem(appName),
 	}
 }
 
@@ -129,6 +131,7 @@ func (s Settings) change(i, d int) Settings {
 // settings is the Y screen. A and RIGHT step a setting to its next value,
 // LEFT to the one before; A on Appearance opens it.
 func (t *tasks) settings() {
+	analytics.Screen("Settings")
 	l := ui.List{Items: settingsItems(t.cfg)}
 	for {
 		top := t.scr.StaticFrame("Settings", "", ui.Hint{Button: "A", Label: "Change"}, ui.Hint{Button: "B", Label: "Back"})
@@ -150,13 +153,15 @@ func (t *tasks) settings() {
 		case ui.B, ui.Menu:
 			return
 		}
-		appearance := l.Sel == len(l.Items)-1
+		appearance, usage := l.Sel == len(l.Items)-2, l.Sel == len(l.Items)-1
 		switch {
-		case d == 0 || (appearance && ev.Button != ui.A):
+		case d == 0 || ((appearance || usage) && ev.Button != ui.A):
 			l.Handle(ev)
 			continue
 		case appearance:
 			t.scr.Appearance(t.input)
+		case usage:
+			t.scr.Analytics(t.input, appName)
 		default:
 			t.setSettings(t.cfg.change(l.Sel, d))
 		}

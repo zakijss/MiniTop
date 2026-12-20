@@ -33,6 +33,10 @@ The card has no trash, so a delete is final. MiniTop won't delete Onion's files,
 
 For daylight saving, put a zone name such as `Europe/Berlin` in `App/MiniTop/timezone`.
 
+## Privacy
+
+Usage data is off unless you turn it on: MiniTop asks once on first run, and **Settings > Usage data** changes it later. When on, it sends a random install ID (shared by the MiniDeck apps on the card), the app's name and version, the device model and Onion version, and which screens you open and for how long. It never sends program names, file names or anything on your card. The server takes your country from the request and does not store your IP address. The data passes through Cloudflare on its way to the developer's server.
+
 ## Building
 
 ```sh
