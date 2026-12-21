@@ -6,6 +6,22 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Usage data, off unless you turn it on: asked once on first run, with a row in Settings to change it. When on, it sends a random install ID, the app's name and version, the device model and Onion version, and which screens you open and for how long. The data passes through Cloudflare; the server keeps the country and not your address. The README's Privacy section says the same.
+- An About screen (Settings) with the release, device, Onion version and free memory.
+- Settings > Time zone: pick from common zones; Onion's offset is set at once and clocksync follows daylight saving at each boot.
+- Running: X shows memory by app, each app's programs added up, largest first.
+
+### Changed
+
+- Delete and clean-up questions measure the files again first, and say so when a file is already gone.
+
+### Fixed
+
+- Only real key and secret files are protected from delete: monkey.png, keyboard.cfg or Lock and Key.gba can now be deleted, while names like ssh_host_rsa_key and minideck.key.bak stay protected. The check ignores letter case, as the card does.
+- Turning a start-up script on or off keeps the newer copy when both a .sh and a .sh.off exist.
+
 ## [1.4.1] - 2026-12-16
 
 ### Fixed
